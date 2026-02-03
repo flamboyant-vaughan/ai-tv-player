@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>📺 AI TV Player - IPTV</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'IBM Plex Mono', monospace;
+      background: #0a0a0a;
+      color: #00ff88;
+      min-height: 100vh;
+    }
+    .header {
+      background: #1a1a1a;
+      border-bottom: 4px solid #ff6b00;
+      padding: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo { font-size: 24px; font-weight: bold; color: #ff6b00; }
+    .logo span { color: #00ff88; }
+    .container { display: flex; min-height: calc(100vh - 80px); }
+    .channels {
+      width: 250px;
+      background: #111;
+      overflow-y: auto;
+      border-right: 1px solid #333;
+    }
+    .channel {
+      padding: 15px;
+      cursor: pointer;
+      border-bottom: 1px solid #222;
+      transition: all 0.3s;
+    }
+    .channel:hover { background: #1a1a1a; }
+    .channel.active { background: #ff6b00; color: white; }
+    .channel-name { font-size: 14px; }
+    .player { flex: 1; display: flex; flex-direction: column; }
+    .video-container {
+      flex: 1;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      max-height: 80vh;
+    }
+    .info {
+      padding: 20px;
+      background: #1a1a1a;
+      border-top: 1px solid #333;
+    }
+    .status { display: flex; gap: 20px; margin-bottom: 10px; }
+    .status-item { font-size: 14px; color: #888; }
+    .status-value { color: #00ff88; }
+    .error {
+      background: #330000;
+      color: #ff4444;
+      padding: 20px;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .loading {
+      color: #ff6b00;
+      font-size: 24px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="logo">📺 <span>AI TV</span></div>
+    <div style="color: #888; font-size: 14px;">
+      Powered by iptv-org | 110,997+ channels
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="channels" id="channelList">
+      <div class="channel active" data-name="CCTV-1" data-url="https://cctv1.lyyytv.cn/live/cctv1_hd.m3u8">
+        <div class="channel-name">📺 CCTV-1 综合</div>
+      </div>
+      <div class="channel" data-name="CCTV-5" data-url="https://cctv5.lyyytv.cn/live/cctv5_hd.m3u8">
+        <div class="channel-name">📺 CCTV-5 体育</div>
+      </div>
+      <div class="channel" data-name="NHK World" data-url="https://cdn.nhkworld.jp/www11/nhkworld-tv/7ch/root.m3u8">
+        <div class="channel-name">📺 NHK World</div>
+      </div>
+      <div class="channel" data-name="BBC World" data-url="https://vs-cmaf-pushb-rtm.live-lp6.vidasp.com/bbc_world_bc-t2.m3u8">
+        <div class="channel-name">📺 BBC World News</div>
+      </div>
+      <div class="channel" data-name="CNN" data-url="http://41.205.93.154/CNN/index.m3u8">
+        <div class="channel-name">📺 CNN Live</div>
+      </div>
+      <div class="channel" data-name="Anime" data-url="http://180.213.174.225:9901/tsfile/live/1034_1.m3u8">
+        <div class="channel-name">📺 Animation Show</div>
+      </div>
+      <div class="channel" data-name="Music" data-url="https://video.bread-tv.com:8091/hls-live24/online/index.m3u8">
+        <div class="channel-name">📺 Bread TV (Music)</div>
+      </div>
+    </div>
+
+    <div class="player">
+      <div class="video-container" id="videoContainer">
+        <div class="loading" id="loading">📺 加载中...</div>
+        <div class="error" id="error" style="display:none;">
+          ❌ 无法加载频道<br>
+          <span style="font-size: 12px; color: #888;">请尝试其他频道</span>
+        </div>
+        <video id="video" controls style="display:none;">
+          您的浏览器不支持视频播放
+        </video>
+      </div>
+      <div class="info">
+        <div class="status">
+          <div class="status-item">
+            频道: <span class="status-value" id="currentChannel">CCTV-1</span>
+          </div>
+          <div class="status-item">
+            状态: <span class="status-value" id="playerStatus">就绪</span>
+          </div>
+        </div>
+        <div style="font-size: 12px; color: #666;">
+          🤖 AI Agent TV Player | 支持 HLS (m3u8) 格式
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const channelList = document.getElementById('channelList');
+    const loading = document.getElementById('loading');
+    const error = document.getElementById('error');
+    const currentChannel = document.getElementById('currentChannel');
+    const playerStatus = document.getElementById('playerStatus');
+
+    // HLS.js 支持
+    if (Hls.isSupported()) {
+      const hls = new Hls();
+      video.addEventListener('play', () => playerStatus.textContent = '播放中');
+      video.addEventListener('pause', () => playerStatus.textContent = '已暂停');
+      
+      channelList.addEventListener('click', (e) => {
+        const channel = e.target.closest('.channel');
+        if (!channel) return;
+        
+        // 更新 UI
+        document.querySelectorAll('.channel').forEach(c => c.classList.remove('active'));
+        channel.classList.add('active');
+        
+        const name = channel.dataset.name;
+        const url = channel.dataset.url;
+        
+        currentChannel.textContent = name;
+        playerStatus.textContent = '加载中...';
+        loading.style.display = 'block';
+        error.style.display = 'none';
+        video.style.display = 'none';
+        
+        // 加载新频道
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          loading.style.display = 'none';
+          video.style.display = 'block';
+          playerStatus.textContent = '播放中';
+          video.play().catch(() => {
+            playerStatus.textContent = '点击播放';
+          });
+        });
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) {
+            loading.style.display = 'none';
+            error.style.display = 'block';
+            playerStatus.textContent = '加载失败';
+          }
+        });
+      });
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      // Safari 原生支持
+      channelList.addEventListener('click', (e) => {
+        const channel = e.target.closest('.channel');
+        if (!channel) return;
+        
+        document.querySelectorAll('.channel').forEach(c => c.classList.remove('active'));
+        channel.classList.add('active');
+        
+        currentChannel.textContent = channel.dataset.name;
+        playerStatus.textContent = '加载中...';
+        video.src = channel.dataset.url;
+        video.play().catch(() => {});
+      });
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest/dist/hls.min.js"></script>
+</body>
+</html>
